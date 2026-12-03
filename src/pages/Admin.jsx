@@ -64,6 +64,7 @@ const buildExtraForms = (config) => {
 }
 
 const emptyLadder = { days: '', name: '', desc: '', giftId: '' }
+const RESET_PASSWORD = '123456'
 const emptyGift = {
   name: '',
   type: 'physical',
@@ -91,6 +92,8 @@ export default function Admin() {
     saveCalcConfig,
     saveExtraConfig,
     adjustUser,
+    changeOwnPassword,
+    resetUserPassword,
     reviewOrder,
     completeOrder,
     toast,
@@ -147,6 +150,13 @@ export default function Admin() {
   const [adjustDays, setAdjustDays] = useState('')
   const [adjustReason, setAdjustReason] = useState('')
   const [adjustError, setAdjustError] = useState('')
+
+  const [memberPwd, setMemberPwd] = useState('')
+  const [memberPwdConfirm, setMemberPwdConfirm] = useState('')
+  const [memberPwdError, setMemberPwdError] = useState('')
+  const [resetPwdOpen, setResetPwdOpen] = useState(false)
+  const [adminPwd, setAdminPwd] = useState({ oldPassword: '', newPassword: '', confirm: '' })
+  const [adminPwdError, setAdminPwdError] = useState('')
 
   const [rejectTarget, setRejectTarget] = useState(null)
   const [rejectRemark, setRejectRemark] = useState('')
@@ -440,6 +450,69 @@ export default function Admin() {
     setAdjustDays('')
     setAdjustReason('')
     toast(`已调整「${target.nickname}」的账户，学员端实时生效`, 'success')
+  }
+
+  const submitMemberPassword = () => {
+    const target = state.users.find((u) => u.id === memberId) || state.users.find((u) => u.role !== 'admin')
+    if (!target) {
+      setMemberPwdError('暂无可修改的学员账户')
+      return
+    }
+    if (!memberPwd || memberPwd.length < 6) {
+      setMemberPwdError('新密码至少 6 位')
+      return
+    }
+    if (memberPwd !== memberPwdConfirm) {
+      setMemberPwdError('两次输入的新密码不一致')
+      return
+    }
+    const res = resetUserPassword({ userId: target.id, newPassword: memberPwd })
+    if (!res.ok) {
+      setMemberPwdError(res.message)
+      return
+    }
+    setMemberPwdError('')
+    setMemberPwd('')
+    setMemberPwdConfirm('')
+    toast(`已修改「${target.nickname}」的登录密码`, 'success')
+  }
+
+  const confirmResetMemberPassword = () => {
+    const target = state.users.find((u) => u.id === memberId) || state.users.find((u) => u.role !== 'admin')
+    if (!target) {
+      setResetPwdOpen(false)
+      setMemberPwdError('暂无可修改的学员账户')
+      return
+    }
+    const res = resetUserPassword({ userId: target.id, newPassword: RESET_PASSWORD })
+    setResetPwdOpen(false)
+    if (!res.ok) {
+      setMemberPwdError(res.message)
+      return
+    }
+    setMemberPwdError('')
+    setMemberPwd('')
+    setMemberPwdConfirm('')
+    toast(`已将「${target.nickname}」的密码重置为 ${RESET_PASSWORD}`, 'success')
+  }
+
+  const submitAdminPassword = () => {
+    if (!adminPwd.newPassword || adminPwd.newPassword.length < 6) {
+      setAdminPwdError('新密码至少 6 位')
+      return
+    }
+    if (adminPwd.newPassword !== adminPwd.confirm) {
+      setAdminPwdError('两次输入的新密码不一致')
+      return
+    }
+    const res = changeOwnPassword({ oldPassword: adminPwd.oldPassword, newPassword: adminPwd.newPassword })
+    if (!res.ok) {
+      setAdminPwdError(res.message)
+      return
+    }
+    setAdminPwdError('')
+    setAdminPwd({ oldPassword: '', newPassword: '', confirm: '' })
+    toast('管理员密码已更新，请牢记新密码', 'success')
   }
 
   const handleApprove = (order) => {
@@ -881,7 +954,7 @@ export default function Admin() {
             <div className="admin-panel-head">
               <div>
                 <h2>账户调整</h2>
-                <p>手动调整学员积分与累计打卡天数，保存后学员端实时生效</p>
+                <p>调整学员积分与累计打卡天数，并管理学员密码，保存后学员端实时生效</p>
               </div>
               <Badge tone="amber">
                 <UserCog size={12} /> 管理员操作
@@ -972,6 +1045,100 @@ export default function Admin() {
 
                 <button className="btn btn-primary full" onClick={submitAdjust}>
                   保存调整
+                </button>
+
+                <div className="section-title">
+                  <div>
+                    <h2>学员密码</h2>
+                    <p>为当前学员设置新的登录密码，或重置为默认密码 {RESET_PASSWORD}</p>
+                  </div>
+                </div>
+                <div className="gift-form-grid">
+                  <Field label="新密码" hint="至少 6 位">
+                    <input
+                      type="text"
+                      maxLength={20}
+                      placeholder="输入新密码"
+                      value={memberPwd}
+                      onChange={(e) => {
+                        setMemberPwd(e.target.value)
+                        setMemberPwdError('')
+                      }}
+                    />
+                  </Field>
+                  <Field label="确认新密码">
+                    <input
+                      type="text"
+                      maxLength={20}
+                      placeholder="再次输入新密码"
+                      value={memberPwdConfirm}
+                      onChange={(e) => {
+                        setMemberPwdConfirm(e.target.value)
+                        setMemberPwdError('')
+                      }}
+                    />
+                  </Field>
+                </div>
+                {memberPwdError ? <p className="form-error">{memberPwdError}</p> : null}
+                <div className="settings-actions">
+                  <button className="btn btn-primary full" onClick={submitMemberPassword}>
+                    修改学员密码
+                  </button>
+                  <button className="btn btn-ghost full" onClick={() => setResetPwdOpen(true)}>
+                    <RefreshCcw size={16} /> 重置为默认密码 {RESET_PASSWORD}
+                  </button>
+                </div>
+
+                <div className="section-title">
+                  <div>
+                    <h2>管理员密码</h2>
+                    <p>修改当前管理员账号（{user.account}）的登录密码</p>
+                  </div>
+                </div>
+                <Field label="原密码" required>
+                  <input
+                    type="password"
+                    maxLength={20}
+                    placeholder="请输入当前登录密码"
+                    autoComplete="current-password"
+                    value={adminPwd.oldPassword}
+                    onChange={(e) => {
+                      setAdminPwd((f) => ({ ...f, oldPassword: e.target.value }))
+                      setAdminPwdError('')
+                    }}
+                  />
+                </Field>
+                <div className="gift-form-grid">
+                  <Field label="新密码" hint="至少 6 位">
+                    <input
+                      type="password"
+                      maxLength={20}
+                      placeholder="输入新密码"
+                      autoComplete="new-password"
+                      value={adminPwd.newPassword}
+                      onChange={(e) => {
+                        setAdminPwd((f) => ({ ...f, newPassword: e.target.value }))
+                        setAdminPwdError('')
+                      }}
+                    />
+                  </Field>
+                  <Field label="确认新密码">
+                    <input
+                      type="password"
+                      maxLength={20}
+                      placeholder="再次输入新密码"
+                      autoComplete="new-password"
+                      value={adminPwd.confirm}
+                      onChange={(e) => {
+                        setAdminPwd((f) => ({ ...f, confirm: e.target.value }))
+                        setAdminPwdError('')
+                      }}
+                    />
+                  </Field>
+                </div>
+                {adminPwdError ? <p className="form-error">{adminPwdError}</p> : null}
+                <button className="btn btn-primary full" onClick={submitAdminPassword}>
+                  保存管理员新密码
                 </button>
 
                 <div className="section-title">
@@ -1396,6 +1563,23 @@ export default function Admin() {
                 改为下架
               </button>
             ) : null}
+          </div>
+        }
+      />
+
+      <Modal
+        open={resetPwdOpen}
+        onClose={() => setResetPwdOpen(false)}
+        title="重置学员密码"
+        description={`确定将当前选中学员的登录密码重置为默认密码 ${RESET_PASSWORD} 吗？重置后请通知学员使用新密码登录。`}
+        footer={
+          <div className="modal-actions">
+            <button className="btn btn-ghost" onClick={() => setResetPwdOpen(false)}>
+              取消
+            </button>
+            <button className="btn btn-primary" onClick={confirmResetMemberPassword}>
+              确认重置
+            </button>
           </div>
         }
       />

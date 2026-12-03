@@ -569,6 +569,32 @@ export function AppProvider({ children }) {
     return { ok: true }
   }
 
+  // ---------- 密码管理（管理员） ----------
+  const changeOwnPassword = ({ oldPassword, newPassword }) => {
+    if (!user) return { ok: false, message: '请先登录' }
+    if (user.role !== 'admin') return { ok: false, message: '无权限修改密码' }
+    if (!oldPassword) return { ok: false, message: '请输入原密码' }
+    if (user.password !== oldPassword) return { ok: false, message: '原密码不正确' }
+    if (!newPassword || newPassword.length < 6) return { ok: false, message: '新密码至少 6 位' }
+    if (newPassword === oldPassword) return { ok: false, message: '新密码不能与原密码相同' }
+    const draft = structuredClone(state)
+    draft.users.find((u) => u.id === user.id).password = newPassword
+    setState(draft)
+    return { ok: true }
+  }
+
+  const resetUserPassword = ({ userId, newPassword }) => {
+    if (!user || user.role !== 'admin') return { ok: false, message: '无权限执行该操作' }
+    const target = state.users.find((u) => u.id === userId)
+    if (!target) return { ok: false, message: '学员不存在' }
+    if (!newPassword || newPassword.length < 6) return { ok: false, message: '新密码至少 6 位' }
+    if (newPassword === target.password) return { ok: false, message: '新密码不能与原密码相同' }
+    const draft = structuredClone(state)
+    draft.users.find((u) => u.id === userId).password = newPassword
+    setState(draft)
+    return { ok: true }
+  }
+
   // ---------- gifts & orders ----------
   const redeemVirtual = (giftId) => {
     if (!user) return { ok: false, message: '请先登录' }
@@ -1052,6 +1078,8 @@ export function AppProvider({ children }) {
     claimExtraReward,
     saveExtraConfig,
     adjustUser,
+    changeOwnPassword,
+    resetUserPassword,
     isExtraUnlocked,
     extraPagesTotal,
     extraTodayRecords,
