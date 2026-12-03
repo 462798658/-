@@ -2,7 +2,6 @@ import React, { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { ArrowRight, Eye, EyeOff, GraduationCap, LockKeyhole, Sparkles, UserRound } from 'lucide-react'
 import { useApp } from '../state/AppContext'
-import { ADMIN_ACCOUNT, ADMIN_PASSWORD, DEMO_ACCOUNT, DEMO_PASSWORD } from '../lib/domain'
 import { Segmented } from '../components/ui'
 
 const TABS = [
@@ -35,16 +34,6 @@ export default function Login() {
       return
     }
     toast(tab === 'register' ? '注册成功，欢迎加入学习打卡' : '登录成功，今天也要加油哦', 'success')
-    navigate('/', { replace: true })
-  }
-
-  const quickLogin = (name, pwd, label) => {
-    const result = loginWithAccount(name, pwd)
-    if (!result.ok) {
-      toast(result.message, 'error')
-      return
-    }
-    toast(`${label}账号登录成功`, 'success')
     navigate('/', { replace: true })
   }
 
@@ -121,35 +110,6 @@ export default function Login() {
               ? '使用账号 + 密码登录，学员与管理员均可使用。'
               : '账号需为 3-20 位字母、数字或下划线，注册成功后自动登录，初始积分为 0。'}
           </p>
-        </div>
-
-        <div className="demo-card">
-          <div className="demo-card-title">
-            <span>演示账号</span>
-            <em>点击一键登录</em>
-          </div>
-          <button type="button" className="demo-row" onClick={() => quickLogin(DEMO_ACCOUNT, DEMO_PASSWORD, '学员')}>
-            <span className="demo-avatar student">满</span>
-            <span className="demo-info">
-              <b>学员 · 陈小满</b>
-              <i>连续打卡 36 天 · 积分可兑换</i>
-            </span>
-            <span className="demo-go">
-              {DEMO_ACCOUNT}
-              <ArrowRight size={14} />
-            </span>
-          </button>
-          <button type="button" className="demo-row" onClick={() => quickLogin(ADMIN_ACCOUNT, ADMIN_PASSWORD, '管理员')}>
-            <span className="demo-avatar admin">师</span>
-            <span className="demo-info">
-              <b>管理员 · 李老师</b>
-              <i>规则配置 · 兑换审核</i>
-            </span>
-            <span className="demo-go">
-              {ADMIN_ACCOUNT}
-              <ArrowRight size={14} />
-            </span>
-          </button>
         </div>
         <p className="login-footnote">学习打卡 · 养成好习惯的每一天</p>
       </div>
