@@ -28,7 +28,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { Badge, Field, GiftImage, ImageWithFallback, MediaImage, Modal, PageHeader, Sheet } from '../components/ui'
-import { EXTRA_FEATURES, extraFeatureMeta, giftUnlockText } from '../lib/domain'
+import { EXTRA_FEATURES, REVIEW_FEATURES, extraFeatureMeta, giftUnlockText, reviewFeatureMeta } from '../lib/domain'
 import { formatDateTime, uid } from '../lib/utils'
 
 const TABS = [
@@ -37,6 +37,7 @@ const TABS = [
   { value: 'reading', label: '阅读打卡' },
   { value: 'calc', label: '计算打卡' },
   { value: 'extra', label: '拓展打卡' },
+  { value: 'review-subject', label: '学科复习' },
   { value: 'members', label: '账户调整' },
   { value: 'gift', label: '礼品管理' },
   { value: 'review', label: '兑换审核' },
@@ -58,6 +59,23 @@ const buildExtraForms = (config) => {
         virtual2: String(c.milestones?.virtual2 ?? 60),
         ultimate: String(c.milestones?.ultimate ?? 90),
       },
+    }
+  }
+  return out
+}
+
+const buildReviewForms = (config) => {
+  const out = {}
+  for (const f of REVIEW_FEATURES) {
+    const c = config?.[f.key] || {}
+    out[f.key] = {
+      enabled: c.enabled !== false,
+      unlockDays: String(c.unlockDays ?? f.defaultUnlockDays),
+      weeklyLimit: String(c.weeklyLimit ?? f.defaultWeeklyLimit),
+      dailyLimit: String(c.dailyLimit ?? f.defaultDailyLimit),
+      points: String(c.points ?? f.defaultPoints),
+      neatEnabled: c.neatEnabled !== false,
+      neatBonus: String(c.neatBonus ?? f.defaultNeatBonus),
     }
   }
   return out
@@ -91,6 +109,7 @@ export default function Admin() {
     saveReadingConfig,
     saveCalcConfig,
     saveExtraConfig,
+    saveReviewConfig,
     adjustUser,
     changeOwnPassword,
     resetUserPassword,
@@ -144,6 +163,9 @@ export default function Admin() {
   const [extraTab, setExtraTab] = useState('words')
   const [extraForms, setExtraForms] = useState(() => buildExtraForms(state.extraConfig))
   const [extraError, setExtraError] = useState('')
+  const [reviewSubjectTab, setReviewSubjectTab] = useState('zh_nb')
+  const [reviewForms, setReviewForms] = useState(() => buildReviewForms(state.reviewConfig))
+  const [reviewError, setReviewError] = useState('')
 
   const [memberId, setMemberId] = useState(() => state.users.find((u) => u.role !== 'admin')?.id || '')
   const [adjustPoints, setAdjustPoints] = useState('')
@@ -427,6 +449,20 @@ export default function Admin() {
     setExtraError('')
     const meta = extraFeatureMeta(key)
     toast(`${meta.name}配置已保存，学员端实时生效`, 'success')
+  }
+
+  const updateReview = (key, field, value) =>
+    setReviewForms((prev) => ({ ...prev, [key]: { ...prev[key], [field]: value } }))
+
+  const submitReview = (key) => {
+    const res = saveReviewConfig(key, reviewForms[key])
+    if (!res.ok) {
+      setReviewError(res.message)
+      return
+    }
+    setReviewError('')
+    const meta = reviewFeatureMeta(key)
+    toast(`${meta.subjectName} · ${meta.name}配置已保存，学员端实时生效`, 'success')
   }
 
   const submitAdjust = () => {
@@ -936,6 +972,182 @@ export default function Admin() {
             </div>
             <button className="btn btn-primary full" onClick={() => submitExtra(extraTab)}>
               保存{eMeta.name}配置
+            </button>
+          </div>
+        )
+      })() : null}
+
+      {tab === 'review-subject' ? (() => {
+        const rMeta = reviewFeatureMeta(reviewSubjectTab)
+        const rForm = reviewForms[reviewSubjectTab]
+        if (!rMeta || !rForm) return null
+        // 检查所有复习项是否都已关闭（非拦截警告）
+        const allDisabled = REVIEW_FEATURES.every((f) => !(reviewForms[f.key]?.enabled))
+        // 组装科目分组 tabs
+        const subjectGroups = [
+          { subject: 'zh', subjectName: '语文' },
+          { subject: 'math', subjectName: '数学' },
+          { subject: 'en', subjectName: '英语' },
+        ]
+        const currentGroup = subjectGroups.find((g) => g.subject === rMeta.subject) || subjectGroups[0]
+        const groupKeys = REVIEW_FEATURES.filter((f) => f.subject === currentGroup.subject).map((f) => f.key)
+        const groupIdx = groupKeys.includes(reviewSubjectTab) ? groupKeys.indexOf(reviewSubjectTab) : 0
+        const allGroupDisabled = groupKeys.every((k) => !(reviewForms[k]?.enabled))
+        return (
+          <div className="admin-panel">
+            <div className="admin-panel-head">
+              <div>
+                <h2>学科复习配置</h2>
+                <p>按语文 / 数学 / 英语分科目配置 7 项复习打卡的解锁、频次、积分和字迹奖励</p>
+              </div>
+            </div>
+
+            {allDisabled ? (
+              <div className="extra-done-tip" style={{ background: '#fff3e0', border: '1px solid #ffcc80', color: '#e65100' }}>
+                <AlertTriangle size={16} />
+                所有学科复习项均已关闭，学员端不会展示任何学科复习入口
+              </div>
+            ) : null}
+
+            <div className="segmented extra-admin-tabs">
+              {subjectGroups.map((g) => {
+                const disabledCount = REVIEW_FEATURES.filter((f) => f.subject === g.subject).filter(
+                  (f) => !(reviewForms[f.key]?.enabled),
+                ).length
+                return (
+                  <button
+                    key={g.subject}
+                    className={`segmented-item ${g.subject === currentGroup.subject ? 'active' : ''}`}
+                    onClick={() => {
+                      const firstKey = REVIEW_FEATURES.find((f) => f.subject === g.subject)?.key
+                      if (firstKey) {
+                        setReviewSubjectTab(firstKey)
+                        setReviewError('')
+                      }
+                    }}
+                  >
+                    {g.subjectName}
+                    {disabledCount > 0 && disabledCount < REVIEW_FEATURES.filter((f) => f.subject === g.subject).length ? (
+                      <span className="tab-hint-disabled">· 含停用</span>
+                    ) : null}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="segmented extra-admin-tabs" style={{ marginTop: 10 }}>
+              {groupKeys.map((k) => {
+                const fMeta = reviewFeatureMeta(k)
+                const fForm = reviewForms[k]
+                return (
+                  <button
+                    key={k}
+                    className={`segmented-item ${reviewSubjectTab === k ? 'active' : ''}`}
+                    onClick={() => {
+                      setReviewSubjectTab(k)
+                      setReviewError('')
+                    }}
+                  >
+                    {fMeta.name}
+                    {!fForm.enabled ? <span className="tab-hint-disabled">· 停用</span> : null}
+                  </button>
+                )
+              })}
+            </div>
+
+            {allGroupDisabled ? (
+              <div className="extra-done-tip" style={{ background: '#fff3e0', border: '1px solid #ffcc80', color: '#e65100' }}>
+                <AlertTriangle size={16} />
+                本组所有复习项均已关闭
+              </div>
+            ) : null}
+
+            <label className="gift-avatar-option">
+              <input
+                type="checkbox"
+                checked={rForm.enabled}
+                onChange={(e) => updateReview(reviewSubjectTab, 'enabled', e.target.checked)}
+              />
+              <span>
+                <b>启用该复习项</b>
+                <small>关闭后学员端不再展示此入口</small>
+              </span>
+            </label>
+
+            <Field label="解锁所需累计打卡天数" hint="整数，范围 0-3650，0 表示默认解锁">
+              <input
+                type="number"
+                min="0"
+                max="3650"
+                value={rForm.unlockDays}
+                onChange={(e) => updateReview(reviewSubjectTab, 'unlockDays', e.target.value)}
+              />
+            </Field>
+            <div className="gift-form-grid">
+              <Field label="每周上限次数" hint="整数，范围 0-20，0 表示不限制">
+                <input
+                  type="number"
+                  min="0"
+                  max="20"
+                  value={rForm.weeklyLimit}
+                  onChange={(e) => updateReview(reviewSubjectTab, 'weeklyLimit', e.target.value)}
+                />
+              </Field>
+              <Field label="每日上限次数" hint="整数，范围 0-20，0 表示不限制">
+                <input
+                  type="number"
+                  min="0"
+                  max="20"
+                  value={rForm.dailyLimit}
+                  onChange={(e) => updateReview(reviewSubjectTab, 'dailyLimit', e.target.value)}
+                />
+              </Field>
+            </div>
+            <Field label="单次打卡积分" hint="整数，范围 0-1000">
+              <input
+                type="number"
+                min="0"
+                max="1000"
+                value={rForm.points}
+                onChange={(e) => updateReview(reviewSubjectTab, 'points', e.target.value)}
+              />
+            </Field>
+
+            <label className="gift-avatar-option">
+              <input
+                type="checkbox"
+                checked={rForm.neatEnabled}
+                onChange={(e) => updateReview(reviewSubjectTab, 'neatEnabled', e.target.checked)}
+              />
+              <span>
+                <b>启用字迹工整额外奖励</b>
+                <small>勾选后，系统模拟审核判定字迹工整时额外发放奖励</small>
+              </span>
+            </label>
+
+            {rForm.neatEnabled ? (
+              <Field label="字迹奖励积分" hint="整数，范围 0-1000；字迹工整清晰时发放">
+                <input
+                  type="number"
+                  min="0"
+                  max="1000"
+                  value={rForm.neatBonus}
+                  onChange={(e) => updateReview(reviewSubjectTab, 'neatBonus', e.target.value)}
+                />
+              </Field>
+            ) : null}
+
+            {reviewError ? <p className="form-error">{reviewError}</p> : null}
+
+            <div className="admin-preview">
+              <Layers size={16} />
+              <span>
+                累计打卡 <b>{rForm.unlockDays || 0}</b> 天解锁；每日 <b>{rForm.dailyLimit || '∞'}</b> 次，每周 <b>{rForm.weeklyLimit || '∞'}</b> 次，每次 <b>+{rForm.points || 0}</b> 积分
+                {rForm.neatEnabled ? <>，字迹工整额外 <b>+{rForm.neatBonus || 0}</b></> : <>，字迹奖励已关闭</>}
+              </span>
+            </div>
+            <button className="btn btn-primary full" onClick={() => submitReview(reviewSubjectTab)}>
+              保存「{rMeta.subjectName} · {rMeta.name}」配置
             </button>
           </div>
         )

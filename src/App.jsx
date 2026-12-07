@@ -1,5 +1,5 @@
 import React from 'react'
-import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { AppProvider, useApp } from './state/AppContext'
 import Layout from './components/Layout'
 import { Celebration, ToastHost } from './components/ui'
@@ -13,6 +13,7 @@ import CalcRecords from './pages/CalcRecords'
 import ExtraDictation from './pages/ExtraDictation'
 import ExtraRecitation from './pages/ExtraRecitation'
 import ExtraRope from './pages/ExtraRope'
+import ReviewCheckin from './pages/ReviewCheckin'
 import Points from './pages/Points'
 import Shop from './pages/Shop'
 import Orders from './pages/Orders'
@@ -21,6 +22,11 @@ import Records from './pages/Records'
 import Rules from './pages/Rules'
 import Profile from './pages/Profile'
 import Admin from './pages/Admin'
+
+function ReviewRoute() {
+  const { featureKey } = useParams()
+  return <ReviewCheckin featureKey={featureKey || ''} />
+}
 
 function RequireAuth({ children }) {
   const { user } = useApp()
@@ -63,6 +69,7 @@ export default function App() {
               <Route path="/checkin/accumulation" element={<ExtraDictation feature="accumulation" />} />
               <Route path="/checkin/recitation" element={<ExtraRecitation />} />
               <Route path="/checkin/rope" element={<ExtraRope />} />
+              <Route path="/checkin/review/:featureKey" element={<ReviewRoute />} />
               <Route path="/points" element={<Points />} />
               <Route path="/shop" element={<Shop />} />
               <Route path="/orders" element={<Orders />} />

@@ -6,15 +6,17 @@ import {
   Calculator,
   ChevronRight,
   Flame,
+  FileText,
   ImageIcon,
   Lock,
   Mic,
   PenLine,
   PlayCircle,
+  Sparkles,
 } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { Badge, Card, PageHeader, ProgressBar } from '../components/ui'
-import { EXTRA_FEATURES } from '../lib/domain'
+import { EXTRA_FEATURES, REVIEW_FEATURES } from '../lib/domain'
 import { formatDateCN, todayKey } from '../lib/utils'
 
 const EXTRA_ICONS = {
@@ -31,13 +33,29 @@ const EXTRA_ROUTES = {
   rope: '/checkin/rope',
 }
 
+const REVIEW_ICONS = {
+  zh_nb: PenLine,
+  zh_cy: BookOpen,
+  zh_sj: FileText,
+  math_nb: PenLine,
+  math_sj: FileText,
+  en_53: PenLine,
+  en_sj: FileText,
+}
+
+const REVIEW_SUBJECTS = [
+  { subject: 'zh', subjectName: '语文', color: 'mint' },
+  { subject: 'math', subjectName: '数学', color: 'sky' },
+  { subject: 'en', subjectName: '英语', color: 'amber' },
+]
+
 export default function CheckinHub() {
-  const { state, user, todayReading, calcPagesToday, toast, isExtraUnlocked, extraPagesTotal, extraTodayRecords } =
+  const { state, user, todayReading, calcPagesToday, toast, isExtraUnlocked, extraPagesTotal, extraTodayRecords, isReviewUnlocked, reviewTodayCount, reviewWeekCount } =
     useApp()
   const navigate = useNavigate()
   if (!user) return null
 
-  const { readingConfig, calcConfig, extraConfig } = state
+  const { readingConfig, calcConfig, extraConfig, reviewConfig } = state
   const readingDone = !!todayReading
   const calcDone = calcPagesToday >= calcConfig.dailyLimit
   const doneCount = (readingDone ? 1 : 0) + (calcDone ? 1 : 0)
@@ -186,6 +204,88 @@ export default function CheckinHub() {
           )
         })}
       </div>
+
+      <div className="section-title hub-extra-title">
+        <div>
+          <h2>学科复习</h2>
+          <p>语文 / 数学 / 英语，按天或按周提交作业打卡</p>
+        </div>
+      </div>
+
+      {(() => {
+        // 过滤出至少有一个启用的复习项的科目
+        const visibleSubjects = REVIEW_SUBJECTS.filter((g) =>
+          REVIEW_FEATURES.some((f) => f.subject === g.subject && !(reviewConfig?.[f.key]?.enabled === false)),
+        )
+        if (visibleSubjects.length === 0) return null
+        return visibleSubjects.map((group) => {
+          const features = REVIEW_FEATURES.filter((f) => f.subject === group.subject && !(reviewConfig?.[f.key]?.enabled === false))
+          return (
+            <div key={group.subject} className={`review-subject-group review-${group.subject}`}>
+              <div className={`review-subject-title review-subject-${group.color}`}>
+                <Sparkles size={14} />
+                <span>{group.subjectName}</span>
+              </div>
+              <div className="extra-entry-list">
+                {features.map((f) => {
+                  const cfg = reviewConfig?.[f.key] || {}
+                  const Icon = REVIEW_ICONS[f.key] || PenLine
+                  const unlocked = isReviewUnlocked(f.key)
+                  const todayCount = reviewTodayCount(f.key)
+                  const weekCount = reviewWeekCount(f.key)
+                  const dailyLimit = cfg.dailyLimit || 0
+                  const weeklyLimit = cfg.weeklyLimit || 0
+                  const todayDone = dailyLimit > 0 && todayCount >= dailyLimit
+                  const weekDone = weeklyLimit > 0 && weekCount >= weeklyLimit
+                  const handleClick = () => {
+                    if (!unlocked) {
+                      toast(`累计打卡 ${cfg.unlockDays || 0} 天后解锁`, 'default')
+                      return
+                    }
+                    if (weekDone) {
+                      toast(`本周已用完（限 ${weeklyLimit} 次），下周一重置`, 'default')
+                      return
+                    }
+                    if (todayDone) {
+                      toast(`今日已用完（限 ${dailyLimit} 次），明天再来吧`, 'default')
+                      return
+                    }
+                    navigate(`/checkin/review/${f.key}`)
+                  }
+                  return (
+                    <button
+                      key={f.key}
+                      className={`entry-card extra review ${group.subject} ${!unlocked ? 'locked' : todayDone || weekDone ? 'done' : ''}`}
+                      onClick={handleClick}
+                    >
+                      <span className="entry-icon">
+                        {unlocked ? <Icon size={24} /> : <Lock size={22} />}
+                      </span>
+                      <span className="entry-main">
+                        <span className="entry-title">{f.name}</span>
+                        <span className="entry-desc">
+                          {!unlocked
+                            ? `打卡 ${cfg.unlockDays || 0} 天解锁 · 当前 ${user.totalDays} 天`
+                            : `今日 ${todayCount}/${dailyLimit || '∞'} · 本周 ${weekCount}/${weeklyLimit || '∞'}`}
+                        </span>
+                        <span className="entry-tags">
+                          <em>图片上传</em>
+                          {dailyLimit > 0 ? <em>每日 {dailyLimit} 次</em> : weeklyLimit > 0 ? <em>每周 {weeklyLimit} 次</em> : <em>不限制频次</em>}
+                          <em>+{cfg.points || f.defaultPoints} 积分</em>
+                        </span>
+                      </span>
+                      <span className={`entry-cta ${!unlocked ? 'lock' : todayDone || weekDone ? 'ghost' : ''}`}>
+                        {!unlocked ? '未解锁' : todayDone || weekDone ? '已满' : '去打卡'}
+                        {unlocked ? <ChevronRight size={16} /> : <Lock size={14} />}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })
+      })()}
 
       <div className="hub-links">
         <button className="hub-link" onClick={() => navigate('/checkin/reading/history')}>

@@ -6,6 +6,7 @@ import {
   Calculator,
   ChevronRight,
   Coins,
+  FileText,
   Flame,
   Gift,
   History,
@@ -18,7 +19,7 @@ import {
 import { useApp } from '../state/AppContext'
 import { Badge, Card, MediaImage, ProgressBar, Ring, SectionTitle } from '../components/ui'
 import { formatDateCN, greeting, shiftKey, todayKey, weekdayCN } from '../lib/utils'
-import { EXTRA_FEATURES, nextLadderInfo, homeworkProgress } from '../lib/domain'
+import { EXTRA_FEATURES, REVIEW_FEATURES, nextLadderInfo, homeworkProgress } from '../lib/domain'
 
 const EXTRA_ICONS = {
   words: PenLine,
@@ -34,14 +35,27 @@ const EXTRA_ROUTES = {
   rope: '/checkin/rope',
 }
 
+const REVIEW_ICONS = {
+  zh_nb: PenLine,
+  zh_cy: BookOpen,
+  zh_sj: FileText,
+  math_nb: PenLine,
+  math_sj: FileText,
+  en_53: PenLine,
+  en_sj: FileText,
+}
+
+const REVIEW_ROUTES = {}
+for (const f of REVIEW_FEATURES) REVIEW_ROUTES[f.key] = `/checkin/review/${f.key}`
+
 export default function Home() {
-  const { state, user, todayReading, todayCalc, calcPagesToday, isExtraUnlocked, extraTodayRecords, extraPagesTotal } =
+  const { state, user, todayReading, todayCalc, calcPagesToday, isExtraUnlocked, extraTodayRecords, extraPagesTotal, isReviewUnlocked, reviewTodayCount, reviewWeekCount } =
     useApp()
   const navigate = useNavigate()
   if (!user) return null
 
   const today = todayKey()
-  const { readingConfig, calcConfig, ladders, homeworkConfig, extraConfig } = state
+  const { readingConfig, calcConfig, ladders, homeworkConfig, extraConfig, reviewConfig } = state
   const readingDone = !!todayReading
   const calcDone = calcPagesToday >= calcConfig.dailyLimit
 
@@ -220,6 +234,41 @@ export default function Home() {
               <span className={`task-action ${done ? 'done' : ''}`}>
                 {done ? '已完成' : '去打卡'}
                 {!done && <ChevronRight size={15} />}
+              </span>
+            </button>
+          )
+        })}
+
+        {REVIEW_FEATURES.map((f) => {
+          const cfg = reviewConfig?.[f.key]
+          if (!cfg || cfg.enabled === false) return null
+          if (!isReviewUnlocked(f.key)) return null
+          const dailyLimit = cfg.dailyLimit || 0
+          const weeklyLimit = cfg.weeklyLimit || 0
+          const tCount = reviewTodayCount(f.key)
+          const wCount = reviewWeekCount(f.key)
+          const todayDone = dailyLimit > 0 && tCount >= dailyLimit
+          const weekDone = weeklyLimit > 0 && wCount >= weeklyLimit
+          const Icon = REVIEW_ICONS[f.key] || PenLine
+          const full = todayDone || weekDone
+          return (
+            <button
+              key={f.key}
+              className={`task-card extra review ${full ? 'done' : ''}`}
+              onClick={() => navigate(REVIEW_ROUTES[f.key])}
+            >
+              <span className={`task-icon review ${f.subject}`}>
+                <Icon size={22} />
+              </span>
+              <span className="task-body">
+                <span className="task-title">{f.subjectName} · {f.name}</span>
+                <span className="task-desc">
+                  {dailyLimit > 0 ? `今日 ${tCount}/${dailyLimit} 次` : weeklyLimit > 0 ? `本周 ${wCount}/${weeklyLimit} 次` : '每日不限次数'}
+                </span>
+              </span>
+              <span className={`task-action ${full ? 'done' : ''}`}>
+                {full ? '已满' : '去打卡'}
+                {!full && <ChevronRight size={15} />}
               </span>
             </button>
           )

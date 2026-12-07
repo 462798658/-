@@ -410,3 +410,168 @@ export function todayRangeLabel() {
 export function tomorrowKey() {
   return shiftKey(todayKey(), 1)
 }
+
+// ---------- 学科复习（语文 / 数学 / 英语） ----------
+export const REVIEW_FEATURES = [
+  {
+    key: 'zh_nb',
+    subject: 'zh',
+    subjectName: '语文',
+    name: '学霸笔记作业本',
+    short: '学霸笔记',
+    media: 'image',
+    icon: 'pen',
+    unit: '课',
+    defaultUnlockDays: 0,
+    defaultWeeklyLimit: 4,
+    defaultDailyLimit: 0,
+    defaultPoints: 10,
+    defaultNeatBonus: 2,
+    desc: '学霸笔记作业本一课 10 分，每周最多四次',
+  },
+  {
+    key: 'zh_cy',
+    subject: 'zh',
+    subjectName: '语文',
+    name: '词语表',
+    short: '词语表',
+    media: 'image',
+    icon: 'list',
+    unit: '单元',
+    defaultUnlockDays: 0,
+    defaultWeeklyLimit: 2,
+    defaultDailyLimit: 0,
+    defaultPoints: 20,
+    defaultNeatBonus: 2,
+    desc: '词语表一单元 20 分，每周最多 2 次',
+  },
+  {
+    key: 'zh_sj',
+    subject: 'zh',
+    subjectName: '语文',
+    name: '语文试卷',
+    short: '语文试卷',
+    media: 'image',
+    icon: 'file',
+    unit: '张',
+    defaultUnlockDays: 0,
+    defaultWeeklyLimit: 1,
+    defaultDailyLimit: 0,
+    defaultPoints: 60,
+    defaultNeatBonus: 2,
+    desc: '语文试卷一张 60 分，每周一次',
+  },
+  {
+    key: 'math_nb',
+    subject: 'math',
+    subjectName: '数学',
+    name: '学霸笔记作业本',
+    short: '学霸笔记',
+    media: 'image',
+    icon: 'pen',
+    unit: '课',
+    defaultUnlockDays: 0,
+    defaultWeeklyLimit: 4,
+    defaultDailyLimit: 0,
+    defaultPoints: 10,
+    defaultNeatBonus: 2,
+    desc: '学霸笔记作业本一课 10 分，每周最多四次',
+  },
+  {
+    key: 'math_sj',
+    subject: 'math',
+    subjectName: '数学',
+    name: '数学试卷',
+    short: '数学试卷',
+    media: 'image',
+    icon: 'file',
+    unit: '张',
+    defaultUnlockDays: 0,
+    defaultWeeklyLimit: 1,
+    defaultDailyLimit: 0,
+    defaultPoints: 60,
+    defaultNeatBonus: 2,
+    desc: '数学试卷一张 60 分，每周一次',
+  },
+  {
+    key: 'en_53',
+    subject: 'en',
+    subjectName: '英语',
+    name: '53天天练',
+    short: '53天天练',
+    media: 'image',
+    icon: 'pen',
+    unit: '课',
+    defaultUnlockDays: 0,
+    defaultWeeklyLimit: 0,
+    defaultDailyLimit: 1,
+    defaultPoints: 5,
+    defaultNeatBonus: 1,
+    desc: '53天天练一课 5 分，每天一课',
+  },
+  {
+    key: 'en_sj',
+    subject: 'en',
+    subjectName: '英语',
+    name: '英语试卷',
+    short: '英语试卷',
+    media: 'image',
+    icon: 'file',
+    unit: '张',
+    defaultUnlockDays: 0,
+    defaultWeeklyLimit: 2,
+    defaultDailyLimit: 0,
+    defaultPoints: 20,
+    defaultNeatBonus: 2,
+    desc: '英语试卷一张 20 分，每周两次',
+  },
+]
+
+export const reviewFeatureMeta = (key) => REVIEW_FEATURES.find((f) => f.key === key) || null
+
+export const REVIEW_SUBJECT_GROUPS = () => [
+  { subject: 'zh', subjectName: '语文', keys: REVIEW_FEATURES.filter((f) => f.subject === 'zh').map((f) => f.key) },
+  { subject: 'math', subjectName: '数学', keys: REVIEW_FEATURES.filter((f) => f.subject === 'math').map((f) => f.key) },
+  { subject: 'en', subjectName: '英语', keys: REVIEW_FEATURES.filter((f) => f.subject === 'en').map((f) => f.key) },
+]
+
+export function makeDefaultReviewConfig() {
+  const config = {}
+  for (const f of REVIEW_FEATURES) {
+    config[f.key] = {
+      enabled: true,
+      unlockDays: f.defaultUnlockDays,
+      weeklyLimit: f.defaultWeeklyLimit,
+      dailyLimit: f.defaultDailyLimit,
+      points: f.defaultPoints,
+      neatEnabled: true,
+      neatBonus: f.defaultNeatBonus,
+    }
+  }
+  config.updatedAt = new Date().toISOString()
+  return config
+}
+
+export function mergeReviewConfig(base, incoming) {
+  if (!incoming) return base
+  const merged = { ...base }
+  for (const f of REVIEW_FEATURES) {
+    const b = base[f.key] || makeDefaultReviewConfig()[f.key]
+    const i = incoming[f.key] || {}
+    merged[f.key] = { ...b, ...i, neatEnabled: i.neatEnabled !== undefined ? i.neatEnabled : b.neatEnabled }
+  }
+  merged.updatedAt = incoming.updatedAt || base.updatedAt
+  return merged
+}
+
+export function validateReviewConfigForm(form) {
+  if (!isIntInRange(form.unlockDays, 0, 3650)) return '解锁天数需为 0-3650 的整数（0 表示默认解锁）'
+  if (!isIntInRange(form.weeklyLimit, 0, 20)) return '每周上限需为 0-20 的整数（0 表示不限制）'
+  if (!isIntInRange(form.dailyLimit, 0, 20)) return '每日上限需为 0-20 的整数（0 表示不限制）'
+  if (!isIntInRange(form.points, 0, 1000)) return '单次积分需为 0-1000 的整数'
+  if (!isIntInRange(form.neatBonus, 0, 1000)) return '字迹奖励需为 0-1000 的整数'
+  if (Number(form.dailyLimit) > 0 && Number(form.weeklyLimit) > 0 && Number(form.dailyLimit) > Number(form.weeklyLimit)) {
+    return '每日上限不能大于每周上限'
+  }
+  return null
+}

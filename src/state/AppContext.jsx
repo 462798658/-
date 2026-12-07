@@ -7,14 +7,19 @@ import {
   makeDefaultCalcConfig,
   makeDefaultExtraConfig,
   makeDefaultReadingConfig,
+  makeDefaultReviewConfig,
   mergeExtraConfig,
+  mergeReviewConfig,
+  reviewFeatureMeta,
   validateExtraConfigForm,
   validateGiftForm,
   validateHomeworkForm,
   validateLadderForm,
+  validateReviewConfigForm,
   POINTS,
 } from '../lib/domain'
 import {
+  currentWeekKey,
   dateKey,
   isIntInRange,
   nowISO,
@@ -37,6 +42,8 @@ function loadState() {
         parsed.extraConfig = mergeExtraConfig(makeDefaultExtraConfig(), parsed.extraConfig)
         parsed.extraCheckins = parsed.extraCheckins || []
         parsed.extraClaims = parsed.extraClaims || []
+        parsed.reviewConfig = mergeReviewConfig(makeDefaultReviewConfig(), parsed.reviewConfig)
+        parsed.reviewCheckins = parsed.reviewCheckins || []
         parsed.gifts = (parsed.gifts || []).map((gift) => ({ ...gift, isOnShelf: gift.isOnShelf !== false }))
         parsed.users = (parsed.users || []).map((u) => ({
           ...u,
@@ -83,7 +90,8 @@ function recomputeProgress(draft, userId) {
   const readingDates = draft.readingCheckins.filter((r) => r.userId === userId).map((r) => r.date)
   const calcDates = draft.calcCheckins.filter((c) => c.userId === userId).map((c) => c.date)
   const extraDates = (draft.extraCheckins || []).filter((c) => c.userId === userId).map((c) => c.date)
-  const allDates = [...new Set([...readingDates, ...calcDates, ...extraDates])].sort()
+  const reviewDates = (draft.reviewCheckins || []).filter((c) => c.userId === userId).map((c) => c.date)
+  const allDates = [...new Set([...readingDates, ...calcDates, ...extraDates, ...reviewDates])].sort()
   user.totalDays = Math.max(0, allDates.length + (user.daysAdjust || 0))
   user.totalPages = draft.calcCheckins
     .filter((c) => c.userId === userId)
@@ -527,6 +535,110 @@ export function AppProvider({ children }) {
         : {}),
     }
     draft.extraConfig = { ...draft.extraConfig, [feature]: next, updatedAt: nowISO() }
+    setState(draft)
+    return { ok: true }
+  }
+
+  // ---------- 学科复习 ----------
+  const reviewConfigOf = (key) => (state.reviewConfig || {})[key] || {}
+
+  const isReviewUnlocked = (key) => {
+    const cfg = reviewConfigOf(key)
+    if (!cfg.enabled) return false
+    return (user?.totalDays || 0) >= (cfg.unlockDays || 0)
+  }
+
+  const reviewTodayCount = (key) =>
+    user
+      ? state.reviewCheckins.filter((r) => r.userId === user.id && r.featureKey === key && r.checkinDate === todayKey()).length
+      : 0
+
+  const reviewWeekCount = (key) =>
+    user
+      ? state.reviewCheckins.filter((r) => r.userId === user.id && r.featureKey === key && r.weekKey === currentWeekKey()).length
+      : 0
+
+  const completeReview = (featureKey, payload = {}) => {
+    if (!user) return { ok: false, message: '请先登录' }
+    const meta = reviewFeatureMeta(featureKey)
+    if (!meta) return { ok: false, message: '该复习功能不存在' }
+    const cfg = reviewConfigOf(featureKey)
+    if (!cfg.enabled) return { ok: false, message: '该复习项暂未开放' }
+    if ((user.totalDays || 0) < (cfg.unlockDays || 0)) {
+      return { ok: false, message: `累计打卡 ${cfg.unlockDays} 天后解锁`, locked: true }
+    }
+
+    const images = Array.isArray(payload.images) ? payload.images.filter((x) => typeof x === 'string' && x) : []
+    if (!images.length) return { ok: false, message: '请先上传作业照片' }
+
+    const weeklyLimit = cfg.weeklyLimit || 0
+    const dailyLimit = cfg.dailyLimit || 0
+    const todayCount = reviewTodayCount(featureKey)
+    const weekCount = reviewWeekCount(featureKey)
+
+    if (dailyLimit > 0 && todayCount >= dailyLimit) {
+      return { ok: false, message: `今日已用完（限 ${dailyLimit} 次），明天再来吧` }
+    }
+    if (weeklyLimit > 0 && weekCount >= weeklyLimit) {
+      return { ok: false, message: `本周已用完（限 ${weeklyLimit} 次），下周一自动重置` }
+    }
+
+    // 字迹审核：前端模拟，约 70% 概率工整
+    const neat = !!cfg.neatEnabled && cfg.neatBonus > 0 && Math.random() < 0.7
+
+    const basePoints = cfg.points || 0
+    const neatPoints = neat ? cfg.neatBonus : 0
+    const earned = basePoints + neatPoints
+
+    const note = (payload.note || '').trim().slice(0, 30)
+    const today = todayKey()
+    const weekKey = currentWeekKey()
+    const pages = images.length
+
+    const draft = structuredClone(state)
+    const record = {
+      id: uid(`rv_${featureKey}`),
+      userId: user.id,
+      featureKey,
+      subject: meta.subject,
+      unitLabel: meta.name,
+      note,
+      pages,
+      images,
+      neatPassed: neat,
+      neatBonus: neatPoints,
+      points: earned,
+      checkinDate: today,
+      weekKey,
+      createdAt: nowISO(),
+    }
+    draft.reviewCheckins = draft.reviewCheckins || []
+    draft.reviewCheckins.unshift(record)
+    if (basePoints > 0) addPoints(draft, user.id, basePoints, `review_${featureKey}`, `学科复习 · ${meta.subjectName} · ${meta.name}`, record.id)
+    if (neatPoints > 0) addPoints(draft, user.id, neatPoints, 'handwriting', '字迹奖励', record.id)
+    const unlocks = recomputeProgress(draft, user.id)
+    setState(draft)
+    notifyUnlocks(unlocks)
+    return { ok: true, points: earned, record, unlocks }
+  }
+
+  const saveReviewConfig = (featureKey, form) => {
+    if (!user || user.role !== 'admin') return { ok: false, message: '无权限修改规则' }
+    const meta = reviewFeatureMeta(featureKey)
+    if (!meta) return { ok: false, message: '该复习功能不存在' }
+    const error = validateReviewConfigForm(form)
+    if (error) return { ok: false, message: error }
+    const draft = structuredClone(state)
+    const next = {
+      enabled: form.enabled !== false,
+      unlockDays: Number(form.unlockDays),
+      weeklyLimit: Number(form.weeklyLimit),
+      dailyLimit: Number(form.dailyLimit),
+      points: Number(form.points),
+      neatEnabled: form.neatEnabled !== false,
+      neatBonus: Number(form.neatBonus),
+    }
+    draft.reviewConfig = { ...draft.reviewConfig, [featureKey]: next, updatedAt: nowISO() }
     setState(draft)
     return { ok: true }
   }
@@ -1077,6 +1189,11 @@ export function AppProvider({ children }) {
     completeExtra,
     claimExtraReward,
     saveExtraConfig,
+    completeReview,
+    saveReviewConfig,
+    isReviewUnlocked,
+    reviewTodayCount,
+    reviewWeekCount,
     adjustUser,
     changeOwnPassword,
     resetUserPassword,
@@ -1104,6 +1221,7 @@ export function AppProvider({ children }) {
     todayCalc,
     calcPagesToday,
     dateKey,
+    currentWeekKey,
   }
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>

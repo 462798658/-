@@ -1,13 +1,13 @@
 import React from 'react'
-import { BookOpen, Calculator, Coins, Gift, Layers, LockKeyhole, RefreshCcw, ScrollText, Sparkles, Target } from 'lucide-react'
+import { BookOpen, Calculator, Coins, FileText, Gift, Layers, LockKeyhole, PenLine, RefreshCcw, ScrollText, Sparkles, Target } from 'lucide-react'
 import { useApp } from '../state/AppContext'
 import { Badge, PageHeader } from '../components/ui'
-import { EXTRA_FEATURES, extraMilestoneDefs, homeworkProgress } from '../lib/domain'
+import { EXTRA_FEATURES, REVIEW_FEATURES, extraMilestoneDefs, homeworkProgress } from '../lib/domain'
 import { formatDateTime } from '../lib/utils'
 
 export default function Rules() {
   const { state } = useApp()
-  const { readingConfig, calcConfig, homeworkConfig, ladders, gifts, extraConfig } = state
+  const { readingConfig, calcConfig, homeworkConfig, ladders, gifts, extraConfig, reviewConfig } = state
   const hw = homeworkProgress(homeworkConfig, 0)
 
   return (
@@ -192,6 +192,51 @@ export default function Rules() {
           })}
         </div>
         <p className="rule-note">拓展打卡需累计打卡达到解锁天数后开放，奖励按累计页数逐步解锁，管理员可实时调整。</p>
+      </section>
+
+      <section className="rule-card card">
+        <div className="rule-card-head">
+          <span className="rule-icon book">
+            <FileText size={19} />
+          </span>
+          <div>
+            <h3>学科复习</h3>
+            <p>语文 / 数学 / 英语作业打卡，按周或按天提交</p>
+          </div>
+        </div>
+        <div className="rule-extra-list">
+          {REVIEW_FEATURES.map((f) => {
+            const cfg = reviewConfig?.[f.key]
+            if (!cfg || cfg.enabled === false) return null
+            return (
+              <div key={f.key} className={`rule-extra review rule-extra-${f.subject}`}>
+                <div className="rule-extra-head">
+                  <b>{f.subjectName} · {f.name}</b>
+                  {cfg.unlockDays > 0 ? (
+                    <Badge tone="amber">打卡 {cfg.unlockDays} 天解锁</Badge>
+                  ) : (
+                    <Badge tone="neutral">默认解锁</Badge>
+                  )}
+                </div>
+                <p>{f.desc}</p>
+                <div className="rule-extra-tags">
+                  <em>图片上传</em>
+                  {cfg.dailyLimit > 0 ? <em>每日 {cfg.dailyLimit} 次</em> : null}
+                  {cfg.weeklyLimit > 0 ? <em>每周 {cfg.weeklyLimit} 次</em> : null}
+                  {cfg.dailyLimit === 0 && cfg.weeklyLimit === 0 ? <em>不限频次</em> : null}
+                  <em>+{cfg.points} 积分</em>
+                  {cfg.neatEnabled && cfg.neatBonus > 0 ? <em>字迹 +{cfg.neatBonus}</em> : null}
+                  {!cfg.neatEnabled ? <em>字迹奖励关闭</em> : null}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        {REVIEW_FEATURES.some((f) => reviewConfig?.[f.key]?.enabled !== false) ? (
+          <p className="rule-note">学科复习每次有效打卡都会增加累计打卡天数，管理员可实时调整解锁、频次和积分。</p>
+        ) : (
+          <p className="rule-note">管理员暂未启用任何学科复习项。</p>
+        )}
       </section>
 
       <section className="rule-card card">

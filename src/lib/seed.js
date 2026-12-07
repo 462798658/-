@@ -10,6 +10,7 @@ import {
   makeDefaultHomeworkConfig,
   makeDefaultLadders,
   makeDefaultReadingConfig,
+  makeDefaultReviewConfig,
   POINTS,
 } from './domain'
 import { parseKey, shiftKey, todayKey, uid } from './utils'
@@ -260,6 +261,8 @@ export function createSeedState() {
     extraConfig: makeDefaultExtraConfig(),
     extraCheckins: [],
     extraClaims: [],
+    reviewConfig: makeDefaultReviewConfig(),
+    reviewCheckins: [],
     orders,
     customItems: [],
     addresses,

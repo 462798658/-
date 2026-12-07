@@ -85,3 +85,13 @@ export function greeting() {
   if (h < 18) return '下午好'
   return '晚上好'
 }
+
+// ISO 周 key：YYYY-Www，周一 0 点 ~ 周日 23:59 为一周
+export function currentWeekKey(input = new Date()) {
+  const d = new Date(Date.UTC(input.getFullYear(), input.getMonth(), input.getDate()))
+  const dayNum = d.getUTCDay() || 7
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum)
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
+  const weekNo = Math.ceil(((d - yearStart) / 86400000 + 1) / 7)
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`
+}

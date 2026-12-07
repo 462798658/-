@@ -6576,3 +6576,145 @@ p {
 .adjust-log-delta em.down {
   color: var(--coral);
 }
+
+/* ============ 学科复习 CheckinHub 科目分组 ============ */
+.review-subject-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.review-subject-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber-deep);
+  align-self: flex-start;
+}
+
+.review-subject-title.review-subject-mint {
+  background: var(--mint-soft);
+  color: var(--mint);
+}
+
+.review-subject-title.review-subject-sky {
+  background: var(--sky-soft);
+  color: var(--sky);
+}
+
+.review-subject-title.review-subject-amber {
+  background: var(--amber-soft);
+  color: var(--amber-deep);
+}
+
+.entry-card.extra.review.entry-card.extra.review.zh.entry-card.extra.review.math.entry-card.extra.review.en {
+  /* 避免选择器过长，主要靠基础 entry-card.extra.review */
+}
+
+/* ============ 学科复习打卡页 ============ */
+.extra-page .note-input {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+  font-size: 13px;
+  color: var(--ink);
+  outline: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.extra-page .note-input:focus {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+
+.review-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0 4px;
+}
+
+.review-icon.passed {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.review-points {
+  font-size: 30px;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.review-lines {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.review-lines > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  font-size: 13px;
+}
+
+.review-lines > div b {
+  color: var(--primary);
+}
+
+.extra-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.extra-stat {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+}
+
+.extra-stat span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.extra-stat b {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.extra-neat-toggle {
+  margin-top: 12px;
+}
+
+.tab-hint-disabled {
+  color: var(--muted);
+  font-weight: 500;
+}
