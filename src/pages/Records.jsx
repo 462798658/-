@@ -53,8 +53,12 @@ export default function Records() {
         date: e.date,
         createdAt: e.createdAt,
         title: e.unitLabel || '拓展打卡',
-        desc: e.notes || (e.pages ? `${e.pages} 张图片` : ''),
+        desc:
+          (e.notes || (e.pages ? `${e.pages} 张图片` : '')) +
+          (e.status === 'pending' ? ' · 待审核' : e.status === 'rejected' ? ' · 已驳回' : ''),
         points: e.points,
+        pending: e.status === 'pending',
+        rejected: e.status === 'rejected',
         review: 'passed',
       }))
     const review = (state.reviewCheckins || [])
@@ -164,7 +168,9 @@ export default function Records() {
                       </span>
                       <span className="record-row-desc">{item.desc}</span>
                     </span>
-                    <span className="record-row-points">+{item.points}</span>
+                    <span className="record-row-points">
+                      {item.pending ? '待审核' : item.rejected ? '未通过' : `+${item.points}`}
+                    </span>
                     <ChevronRight size={15} className="chev" />
                   </button>
                 )

@@ -89,8 +89,10 @@ function recomputeProgress(draft, userId) {
   if (!user) return { newLadders: [], newStages: [] }
   const readingDates = draft.readingCheckins.filter((r) => r.userId === userId).map((r) => r.date)
   const calcDates = draft.calcCheckins.filter((c) => c.userId === userId).map((c) => c.date)
-  const extraDates = (draft.extraCheckins || []).filter((c) => c.userId === userId).map((c) => c.date)
-  const reviewDates = (draft.reviewCheckins || []).filter((c) => c.userId === userId).map((c) => c.date)
+  const extraDates = (draft.extraCheckins || [])
+    .filter((c) => c.userId === userId && c.status !== 'rejected')
+    .map((c) => c.date)
+  const reviewDates = (draft.reviewCheckins || []).filter((c) => c.userId === userId).map((c) => c.checkinDate)
   const allDates = [...new Set([...readingDates, ...calcDates, ...extraDates, ...reviewDates])].sort()
   user.totalDays = Math.max(0, allDates.length + (user.daysAdjust || 0))
   user.totalPages = draft.calcCheckins
@@ -314,13 +316,15 @@ export function AppProvider({ children }) {
   const extraPagesTotal = (key) =>
     user
       ? state.extraCheckins
-          .filter((r) => r.userId === user.id && r.feature === key)
+          .filter((r) => r.userId === user.id && r.feature === key && r.status !== 'rejected')
           .reduce((s, r) => s + (r.pages || 0), 0)
       : 0
 
   const extraTodayRecords = (key) =>
     user
-      ? state.extraCheckins.filter((r) => r.userId === user.id && r.feature === key && r.date === todayKey())
+      ? state.extraCheckins.filter(
+          (r) => r.userId === user.id && r.feature === key && r.date === todayKey() && r.status !== 'rejected',
+        )
       : []
 
   const extraClaimed = (key, milestoneKey) =>
@@ -338,7 +342,7 @@ export function AppProvider({ children }) {
     }
     const today = todayKey()
     const todayRecords = state.extraCheckins.filter(
-      (r) => r.userId === user.id && r.feature === feature && r.date === today,
+      (r) => r.userId === user.id && r.feature === feature && r.date === today && r.status !== 'rejected',
     )
     if (todayRecords.length >= cfg.dailyLimit) {
       return { ok: false, message: `今日已完成 ${cfg.dailyLimit} ${meta.unit}，明天再来吧` }
@@ -380,6 +384,7 @@ export function AppProvider({ children }) {
     const basePoints = cfg.points || 0
     const neatPoints = neat ? cfg.neatBonus : 0
     const earned = basePoints + neatPoints
+    const needReview = feature === 'rope' && cfg.needReview !== false
     const draft = structuredClone(state)
     const record = {
       id: uid(`ex_${feature}`),
@@ -391,16 +396,45 @@ export function AppProvider({ children }) {
       mediaId,
       lessonName,
       neatBonus: neatPoints,
-      points: earned,
+      points: needReview ? 0 : earned,
+      pendingPoints: needReview ? earned : 0,
+      status: needReview ? 'pending' : 'approved',
+      reviewedAt: null,
       createdAt: nowISO(),
     }
     draft.extraCheckins.unshift(record)
-    if (basePoints > 0) addPoints(draft, user.id, basePoints, `extra_${feature}`, meta.name, record.id)
-    if (neatPoints > 0) addPoints(draft, user.id, neatPoints, 'handwriting', '字迹奖励', record.id)
+    if (!needReview) {
+      if (basePoints > 0) addPoints(draft, user.id, basePoints, `extra_${feature}`, meta.name, record.id)
+      if (neatPoints > 0) addPoints(draft, user.id, neatPoints, 'handwriting', '字迹奖励', record.id)
+    }
     const unlocks = recomputeProgress(draft, user.id)
     setState(draft)
     notifyUnlocks(unlocks)
-    return { ok: true, points: earned, record, unlocks }
+    return { ok: true, points: earned, record, unlocks, pending: needReview }
+  }
+
+  const reviewExtraCheckin = (recordId, approved) => {
+    if (!user || user.role !== 'admin') return { ok: false, message: '无权限审核' }
+    const record = (state.extraCheckins || []).find((r) => r.id === recordId)
+    if (!record) return { ok: false, message: '打卡记录不存在' }
+    if ((record.status || 'approved') !== 'pending') return { ok: false, message: '该记录已审核' }
+    const meta = extraFeatureMeta(record.feature)
+    const draft = structuredClone(state)
+    const target = draft.extraCheckins.find((r) => r.id === recordId)
+    target.reviewedAt = nowISO()
+    target.reviewedBy = user.id
+    if (approved) {
+      const grant = target.pendingPoints || 0
+      target.status = 'approved'
+      target.points = grant
+      if (grant > 0) addPoints(draft, target.userId, grant, `extra_${target.feature}`, meta ? `${meta.name}（审核通过）` : '拓展打卡', target.id)
+    } else {
+      target.status = 'rejected'
+      target.points = 0
+    }
+    recomputeProgress(draft, target.userId)
+    setState(draft)
+    return { ok: true }
   }
 
   const claimExtraReward = (feature, milestoneKey, payload = {}) => {
@@ -523,7 +557,7 @@ export function AppProvider({ children }) {
       dailyLimit: Number(form.dailyLimit),
       points: Number(form.points),
       ...(meta.hasNeat ? { neatBonus: Number(form.neatBonus) } : {}),
-      ...(feature === 'rope' ? { groups: Number(form.groups) } : {}),
+      ...(feature === 'rope' ? { groups: Number(form.groups), needReview: form.needReview !== false } : {}),
       ...(meta.hasPages && form.milestones
         ? {
             milestones: {
@@ -1201,6 +1235,7 @@ export function AppProvider({ children }) {
     extraPagesTotal,
     extraTodayRecords,
     extraClaimed,
+    reviewExtraCheckin,
     redeemVirtual,
     redeemPhysical,
     reviewOrder,

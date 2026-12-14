@@ -215,6 +215,7 @@ export const EXTRA_FEATURES = [
     defaultPoints: 30,
     defaultNeatBonus: 0,
     defaultGroups: 5,
+    defaultNeedReview: true,
     desc: '每天 5 组跳绳 + 长高操，每组 300 个',
   },
 ]
@@ -231,7 +232,7 @@ export const makeDefaultExtraConfig = () => {
       points: f.defaultPoints,
       neatBonus: f.defaultNeatBonus,
       ...(f.key === 'rope'
-        ? { groups: f.defaultGroups }
+        ? { groups: f.defaultGroups, needReview: f.defaultNeedReview !== false }
         : { milestones: { virtual1: 30, virtual2: 60, ultimate: 90 } }),
     }
   }

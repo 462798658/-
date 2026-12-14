@@ -12,6 +12,7 @@ export default function ExtraRope() {
   const meta = extraFeatureMeta(feature)
   const cfg = state.extraConfig?.[feature] || {}
   const groups = cfg.groups || 5
+  const needReview = cfg.needReview !== false
 
   const [slots, setSlots] = useState(() => Array.from({ length: groups }, () => null))
   const [submitting, setSubmitting] = useState(false)
@@ -107,7 +108,10 @@ export default function ExtraRope() {
         if (s?.url) URL.revokeObjectURL(s.url)
       })
       setSlots(Array.from({ length: groups }, () => null))
-      toast(`跳绳打卡成功，+${res.points} 积分`, 'success')
+      toast(
+        res.pending ? '跳绳打卡已提交，等待管理员审核后发放积分' : `跳绳打卡成功，+${res.points} 积分`,
+        'success',
+      )
     } catch {
       toast('图片上传失败，请重试', 'error')
     } finally {
@@ -137,7 +141,7 @@ export default function ExtraRope() {
       <PageHeader
         title={meta.name}
         subtitle={meta.desc}
-        right={<Badge tone="mint">+{cfg.points} 积分/天</Badge>}
+        right={<Badge tone="mint">{needReview ? `审核通过 +${cfg.points} 积分` : `+${cfg.points} 积分/天`}</Badge>}
       />
 
       <div className="extra-stats">
@@ -154,13 +158,14 @@ export default function ExtraRope() {
           </b>
         </div>
         <div className="extra-stat">
-          <span>累计积分</span>
-          <b>{allRecords.reduce((s, r) => s + r.points, 0)}</b>
+          <span>已获积分</span>
+          <b>{allRecords.reduce((s, r) => s + (r.points || 0), 0)}</b>
         </div>
       </div>
 
       <div className="recite-tip card">
         <Activity size={16} /> 每天 5 组跳绳 + 长高操，每组 300 个；需上传全部 {groups} 组照片才能获得 {cfg.points} 积分。
+        {needReview ? ' 提交后需管理员审核通过才发放积分。' : ''}
       </div>
 
       <div className="uploader-card card">
@@ -223,14 +228,16 @@ export default function ExtraRope() {
           </div>
           {todayRecords.map((r) => (
             <div key={r.id} className="today-submission">
-              <span className="submission-status passed">
+              <span className={`submission-status ${r.status === 'pending' ? 'pending' : 'passed'}`}>
                 <CheckCircle2 size={16} />
               </span>
               <div>
                 <b>{r.pages} 组跳绳</b>
-                <span>{formatDateTime(r.createdAt).split(' ')[1]} · 已完成</span>
+                <span>
+                  {formatDateTime(r.createdAt).split(' ')[1]} · {r.status === 'pending' ? '待管理员审核' : '已完成'}
+                </span>
               </div>
-              <em>+{r.points}</em>
+              <em>{r.status === 'pending' ? '待审核' : `+${r.points}`}</em>
             </div>
           ))}
         </div>
@@ -259,9 +266,12 @@ export default function ExtraRope() {
                 <b>
                   {formatDateCN(r.date)} · {r.pages} 组
                 </b>
-                <span>{formatDateTime(r.createdAt).split(' ')[1]}</span>
+                <span>
+                  {formatDateTime(r.createdAt).split(' ')[1]}
+                  {r.status === 'pending' ? ' · 待审核' : r.status === 'rejected' ? ' · 已驳回' : ''}
+                </span>
               </div>
-              <em>+{r.points}</em>
+              <em>{r.status === 'pending' ? '待审核' : r.status === 'rejected' ? '未通过' : `+${r.points}`}</em>
             </div>
           ))}
         </div>
@@ -270,27 +280,27 @@ export default function ExtraRope() {
       <Sheet
         open={!!result}
         onClose={() => setResult(null)}
-        title="跳绳打卡成功"
-        subtitle="5 组跳绳已全部完成"
+        title={result?.pending ? '跳绳打卡已提交' : '跳绳打卡成功'}
+        subtitle={result?.pending ? '等待管理员审核，通过后发放积分' : '5 组跳绳已全部完成'}
         footer={
           <button className="btn btn-primary full" onClick={() => setResult(null)}>
-            太棒了
+            {result?.pending ? '知道了' : '太棒了'}
           </button>
         }
       >
         {result ? (
           <div className="review-result">
-            <div className="review-icon passed">
+            <div className={`review-icon ${result.pending ? 'pending' : 'passed'}`}>
               <CheckCircle2 size={32} />
             </div>
-            <div className="review-points">+{result.points} 积分</div>
+            <div className="review-points">{result.pending ? '待审核' : `+${result.points} 积分`}</div>
             <div className="review-lines">
               <div>
                 <span>完成组数</span>
                 <b>{result.record.pages} 组</b>
               </div>
               <div>
-                <span>单次积分</span>
+                <span>审核通过可得</span>
                 <b>+{cfg.points}</b>
               </div>
               <div>

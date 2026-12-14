@@ -37,6 +37,7 @@ const TABS = [
   { value: 'reading', label: '阅读打卡' },
   { value: 'calc', label: '计算打卡' },
   { value: 'extra', label: '拓展打卡' },
+  { value: 'extra-review', label: '打卡审核' },
   { value: 'review-subject', label: '学科复习' },
   { value: 'members', label: '账户调整' },
   { value: 'gift', label: '礼品管理' },
@@ -54,6 +55,7 @@ const buildExtraForms = (config) => {
       points: String(c.points ?? f.defaultPoints),
       neatBonus: String(c.neatBonus ?? f.defaultNeatBonus),
       groups: String(c.groups ?? f.defaultGroups),
+      needReview: f.key === 'rope' ? c.needReview !== false : false,
       milestones: {
         virtual1: String(c.milestones?.virtual1 ?? 30),
         virtual2: String(c.milestones?.virtual2 ?? 60),
@@ -110,6 +112,7 @@ export default function Admin() {
     saveCalcConfig,
     saveExtraConfig,
     saveReviewConfig,
+    reviewExtraCheckin,
     adjustUser,
     changeOwnPassword,
     resetUserPassword,
@@ -166,6 +169,7 @@ export default function Admin() {
   const [reviewSubjectTab, setReviewSubjectTab] = useState('zh_nb')
   const [reviewForms, setReviewForms] = useState(() => buildReviewForms(state.reviewConfig))
   const [reviewError, setReviewError] = useState('')
+  const [reviewTarget, setReviewTarget] = useState(null)
 
   const [memberId, setMemberId] = useState(() => state.users.find((u) => u.role !== 'admin')?.id || '')
   const [adjustPoints, setAdjustPoints] = useState('')
@@ -453,6 +457,20 @@ export default function Admin() {
 
   const updateReview = (key, field, value) =>
     setReviewForms((prev) => ({ ...prev, [key]: { ...prev[key], [field]: value } }))
+
+  const handleReview = (id, approve) => setReviewTarget({ id, approve })
+
+  const confirmReview = () => {
+    if (!reviewTarget) return
+    const res = reviewExtraCheckin(reviewTarget.id, reviewTarget.approve)
+    if (!res.ok) {
+      toast(res.message, 'error')
+      setReviewTarget(null)
+      return
+    }
+    toast(reviewTarget.approve ? '已通过审核并发放积分' : '已驳回该打卡', 'success')
+    setReviewTarget(null)
+  }
 
   const submitReview = (key) => {
     const res = saveReviewConfig(key, reviewForms[key])
@@ -915,15 +933,28 @@ export default function Admin() {
               </Field>
             ) : null}
             {extraTab === 'rope' ? (
-              <Field label="每日跳绳组数" hint="整数，范围 1-20；须完成全部组数才获得积分">
-                <input
-                  type="number"
-                  min="1"
-                  max="20"
-                  value={eForm.groups}
-                  onChange={(e) => updateExtra(extraTab, 'groups', e.target.value)}
-                />
-              </Field>
+              <>
+                <Field label="每日跳绳组数" hint="整数，范围 1-20；须完成全部组数才获得积分">
+                  <input
+                    type="number"
+                    min="1"
+                    max="20"
+                    value={eForm.groups}
+                    onChange={(e) => updateExtra(extraTab, 'groups', e.target.value)}
+                  />
+                </Field>
+                <label className="gift-avatar-option">
+                  <input
+                    type="checkbox"
+                    checked={eForm.needReview !== false}
+                    onChange={(e) => updateExtra(extraTab, 'needReview', e.target.checked)}
+                  />
+                  <span>
+                    <b>需管理员审核后才发放积分</b>
+                    <small>开启后学员提交跳绳打卡只记录不积分，管理员在「打卡审核」中通过后才发放</small>
+                  </span>
+                </label>
+              </>
             ) : null}
 
             {eMeta.hasPages ? (
@@ -968,6 +999,7 @@ export default function Admin() {
               <span>
                 累计打卡 <b>{eForm.unlockDays || '—'}</b> 天解锁，每日 <b>{eForm.dailyLimit || '—'}</b> {eMeta.unit}，每次 <b>+{eForm.points || '0'}</b> 积分
                 {eMeta.hasNeat ? <>，字迹额外 <b>+{eForm.neatBonus || '0'}</b></> : null}
+                {extraTab === 'rope' ? <>，{eForm.needReview !== false ? '需管理员审核后发放' : '提交后立即发放'}</> : null}
               </span>
             </div>
             <button className="btn btn-primary full" onClick={() => submitExtra(extraTab)}>
@@ -1149,6 +1181,63 @@ export default function Admin() {
             <button className="btn btn-primary full" onClick={() => submitReview(reviewSubjectTab)}>
               保存「{rMeta.subjectName} · {rMeta.name}」配置
             </button>
+          </div>
+        )
+      })() : null}
+
+      {tab === 'extra-review' ? (() => {
+        const pending = (state.extraCheckins || [])
+          .filter((r) => (r.status || 'approved') === 'pending')
+          .slice()
+          .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+        const userName = (id) => state.users.find((u) => u.id === id)?.nickname || '学员'
+        return (
+          <div className="admin-panel">
+            <div className="admin-panel-head">
+              <div>
+                <h2>打卡审核</h2>
+                <p>跳绳等需审核的打卡提交后不会立即发放积分，通过审核后才计入积分</p>
+              </div>
+              <Badge tone={pending.length > 0 ? 'amber' : 'neutral'}>待审核 {pending.length}</Badge>
+            </div>
+
+            {pending.length === 0 ? (
+              <div className="empty-state">
+                <CheckCircle2 size={26} />
+                <b>暂无待审核的打卡</b>
+                <p>学员提交需要审核的打卡后，会出现在这里。</p>
+              </div>
+            ) : (
+              <div className="extra-review-list">
+                {pending.map((r) => {
+                  const meta = extraFeatureMeta(r.feature)
+                  return (
+                    <div key={r.id} className="extra-review-card">
+                      <div className="extra-review-head">
+                        <div>
+                          <b>{userName(r.userId)} · {meta ? meta.name : '拓展打卡'}</b>
+                          <span>{formatDateTime(r.createdAt)} · {r.pages} 组</span>
+                        </div>
+                        <em>+{r.pendingPoints || 0} 分</em>
+                      </div>
+                      <div className="extra-review-thumbs">
+                        {(r.images || []).slice(0, 5).map((img) => (
+                          <MediaImage key={img} mediaId={img} className="extra-review-thumb" fallback={<ImagePlus size={16} />} />
+                        ))}
+                      </div>
+                      <div className="extra-review-actions">
+                        <button className="btn btn-ghost" onClick={() => handleReview(r.id, false)}>
+                          驳回
+                        </button>
+                        <button className="btn btn-primary" onClick={() => handleReview(r.id, true)}>
+                          通过并发放积分
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
         )
       })() : null}
@@ -1775,6 +1864,27 @@ export default function Admin() {
                 改为下架
               </button>
             ) : null}
+          </div>
+        }
+      />
+
+      <Modal
+        open={!!reviewTarget}
+        onClose={() => setReviewTarget(null)}
+        title={reviewTarget?.approve ? '通过打卡审核' : '驳回打卡'}
+        description={
+          reviewTarget?.approve
+            ? '通过后本次打卡积分将立即发放给学员，并计入积分流水。'
+            : '驳回后本次打卡不发放积分，该记录将从累计打卡天数中剔除。'
+        }
+        footer={
+          <div className="modal-actions">
+            <button className="btn btn-ghost" onClick={() => setReviewTarget(null)}>
+              取消
+            </button>
+            <button className="btn btn-primary" onClick={confirmReview}>
+              {reviewTarget?.approve ? '确认通过' : '确认驳回'}
+            </button>
           </div>
         }
       />

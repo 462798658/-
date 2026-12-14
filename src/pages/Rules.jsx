@@ -176,6 +176,7 @@ export default function Rules() {
                   <em>{f.media === 'video' ? '视频上传' : '图片上传'}</em>
                   <em>每日 {cfg.dailyLimit} {f.unit}</em>
                   <em>+{cfg.points} 积分</em>
+                  {f.key === 'rope' && cfg.needReview !== false ? <em>管理员审核后发放</em> : null}
                   {f.hasNeat && cfg.neatBonus > 0 ? <em>字迹 +{cfg.neatBonus}</em> : null}
                 </div>
                 {defs.length ? (
